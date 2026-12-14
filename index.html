@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tetris</title>
+  <style>
+    body {
+      background: #111;
+      color: #eee;
+      font-family: monospace;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      margin: 0;
+      user-select: none;
+    }
+    h1 { margin: 8px 0; font-size: 1.5rem; letter-spacing: 3px; }
+    #score { font-size: 1.2rem; margin-bottom: 10px; color: #4ade80; }
+    canvas {
+      border: 3px solid #555;
+      background: #000;
+      box-shadow: 0 0 20px rgba(0,0,0,0.8);
+    }
+    .controls {
+      display: grid;
+      grid-template-columns: repeat(3, 64px);
+      gap: 8px;
+      margin-top: 14px;
+    }
+    button {
+      background: #222;
+      color: #fff;
+      border: 1px solid #555;
+      border-radius: 6px;
+      padding: 14px 0;
+      font-size: 1.1rem;
+      font-family: monospace;
+      cursor: pointer;
+    }
+    button:active { background: #444; }
+    .hint { margin-top: 10px; font-size: 0.85rem; color: #888; }
+  </style>
+</head>
+<body>
+  <h1>TETRIS</h1>
+  <div id="score">Score: 0</div>
+  <canvas id="board" width="250" height="500"></canvas>
+
+  <div class="controls">
+    <div></div>
+    <button onclick="rotate()">↻ (W)</button>
+    <div></div>
+    <button onclick="move(-1, 0)">◀ (A)</button>
+    <button onclick="softDrop()">▼ (S)</button>
+    <button onclick="move(1, 0)">▶ (D)</button>
+  </div>
+  <div class="hint">Keys: A = Left | D = Right | S = Down | W = Rotate</div>
+
+  <script>
+    const WIDTH = 10;
+    const HEIGHT = 20;
+    const BLOCK = 25;
+    const canvas = document.getElementById("board");
+    const ctx = canvas.getContext("2d");
+
+    const SHAPES = [
+      { grid: [[0,0,0,0],[1,1,1,1],[0,0,0,0],[0,0,0,0]], color: "#00f0f0" },
+      { grid: [[1,0,0,0],[1,1,1,0],[0,0,0,0],[0,0,0,0]], color: "#0050f0" },
+      { grid: [[0,0,1,0],[1,1,1,0],[0,0,0,0],[0,0,0,0]], color: "#f0a000" },
+      { grid: [[1,1,0,0],[1,1,0,0],[0,0,0,0],[0,0,0,0]], color: "#f0f000" },
+      { grid: [[0,1,1,0],[1,1,0,0],[0,0,0,0],[0,0,0,0]], color: "#00f000" },
+      { grid: [[0,1,0,0],[1,1,1,0],[0,0,0,0],[0,0,0,0]], color: "#a000f0" },
+      { grid: [[1,1,0,0],[0,1,1,0],[0,0,0,0],[0,0,0,0]], color: "#f00000" }
+    ];
+
+    let board = Array.from({ length: HEIGHT }, () => Array(WIDTH).fill(null));
+    let piece, pieceColor, pieceX, pieceY;
+    let score = 0;
+    let gameOver = false;
+
+    function spawnPiece() {
+      const pick = SHAPES[Math.floor(Math.random() * SHAPES.length)];
+      piece = pick.grid.map(row => [...row]);
+      pieceColor = pick.color;
+      pieceX = Math.floor(WIDTH / 2) - 2;
+      pieceY = 0;
+      if (collision(pieceX, pieceY, piece)) {
+        gameOver = true;
+      }
+    }
+
+    function collision(x, y, shape) {
+      for (let py = 0; py < 4; py++) {
+        for (let px = 0; px < 4; px++) {
+          if (!shape[py][px]) continue;
+          const bx = x + px;
+          const by = y + py;
+          if (bx < 0 || bx >= WIDTH || by >= HEIGHT) return true;
+          if (by >= 0 && board[by][bx] !== null) return true;
+        }
+      }
+      return false;
+    }
+
+    function move(dx, dy) {
+      if (gameOver) return false;
+      if (!collision(pieceX + dx, pieceY + dy, piece)) {
+        pieceX += dx;
+        pieceY += dy;
+        draw();
+        return true;
+      }
+      return false;
+    }
+
+    function softDrop() {
+      if (move(0, 1)) {
+        score++;
+        updateScore();
+      }
+    }
+
+    function rotate() {
+      if (gameOver) return;
+      const rotated = Array.from({ length: 4 }, () => Array(4).fill(0));
+      for (let y = 0; y < 4; y++) {
+        for (let x = 0; x < 4; x++) {
+          rotated[x][3 - y] = piece[y][x];
+        }
+      }
+      if (!collision(pieceX, pieceY, rotated)) {
+        piece = rotated;
+        draw();
+      }
+    }
+
+    function lockPiece() {
+      for (let y = 0; y < 4; y++) {
+        for (let x = 0; x < 4; x++) {
+          if (piece[y][x]) {
+            const bx = pieceX + x;
+            const by = pieceY + y;
+            if (by >= 0 && by < HEIGHT && bx >= 0 && bx < WIDTH) {
+              board[by][bx] = pieceColor;
+            }
+          }
+        }
+      }
+    }
+
+    function clearLines() {
+      let lines = 0;
+      for (let y = HEIGHT - 1; y >= 0; y--) {
+        if (board[y].every(cell => cell !== null)) {
+          lines++;
+          board.splice(y, 1);
+          board.unshift(Array(WIDTH).fill(null));
+          y++;
+        }
+      }
+      score += lines * 100;
+      updateScore();
+    }
+
+    function updateScore() {
+      document.getElementById("score").textContent = "Score: " + score;
+    }
+
+    function drawBlock(x, y, color) {
+      ctx.fillStyle = color;
+      ctx.fillRect(x * BLOCK + 1, y * BLOCK + 1, BLOCK - 2, BLOCK - 2);
+    }
+
+    function draw() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      for (let y = 0; y < HEIGHT; y++) {
+        for (let x = 0; x < WIDTH; x++) {
+          if (board[y][x]) drawBlock(x, y, board[y][x]);
+        }
+      }
+
+      if (!gameOver) {
+        for (let py = 0; py < 4; py++) {
+          for (let px = 0; px < 4; px++) {
+            if (piece[py][px]) {
+              drawBlock(pieceX + px, pieceY + py, pieceColor);
+            }
+          }
+        }
+      } else {
+        ctx.fillStyle = "rgba(0,0,0,0.75)";
+        ctx.fillRect(0, 190, canvas.width, 110);
+        ctx.fillStyle = "#fff";
+        ctx.font = "bold 22px monospace";
+        ctx.textAlign = "center";
+        ctx.fillText("GAME OVER", canvas.width / 2, 235);
+        ctx.font = "14px monospace";
+        ctx.fillText("Refresh to play again", canvas.width / 2, 265);
+      }
+    }
+
+    document.addEventListener("keydown", e => {
+      const k = e.key.toLowerCase();
+      if (k === "a" || e.key === "ArrowLeft") move(-1, 0);
+      else if (k === "d" || e.key === "ArrowRight") move(1, 0);
+      else if (k === "s" || e.key === "ArrowDown") softDrop();
+      else if (k === "w" || e.key === "ArrowUp") rotate();
+    });
+
+    spawnPiece();
+    draw();
+
+    setInterval(() => {
+      if (gameOver) return;
+      if (!move(0, 1)) {
+        lockPiece();
+        clearLines();
+        spawnPiece();
+        draw();
+      }
+    }, 500);
+  </script>
+</body>
+</html>
